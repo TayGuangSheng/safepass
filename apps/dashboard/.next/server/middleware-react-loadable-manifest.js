@@ -1,0 +1,1 @@
+self.__REACT_LOADABLE_MANIFEST="{\"pages\\\\aid-partner.tsx -> qrcode.react\":{\"id\":\"pages\\\\aid-partner.tsx -> qrcode.react\",\"files\":[\"static/chunks/node_modules_qrcode_react_lib_esm_index_js.js\"]},\"pages\\\\community.tsx -> qrcode.react\":{\"id\":\"pages\\\\community.tsx -> qrcode.react\",\"files\":[\"static/chunks/node_modules_qrcode_react_lib_esm_index_js.js\"]}}"

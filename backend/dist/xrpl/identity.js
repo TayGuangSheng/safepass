@@ -1,0 +1,57 @@
+import { createHash } from "crypto";
+import { Wallet } from "xrpl";
+import { submitTx } from "./client";
+import { saveCredential } from "../storage/credentials";
+import { registerRecovery } from "../storage/recovery";
+function isHex64(value) {
+    return /^[A-Fa-f0-9]{64}$/.test(value);
+}
+export function sha256Hex(value) {
+    return createHash("sha256").update(value).digest("hex");
+}
+function toDomainHex(value) {
+    if (!/^[\x20-\x7E]*$/.test(value)) {
+        throw new Error("Domain value must be ASCII");
+    }
+    const hex = Buffer.from(value, "ascii").toString("hex");
+    if (hex.length > 512) {
+        throw new Error("Domain value too long for AccountSet");
+    }
+    return hex;
+}
+export async function issueIdentity(params) {
+    const subjectWallet = Wallet.fromSeed(params.subjectSeed);
+    const refugeeIdHash = isHex64(params.refugeeId)
+        ? params.refugeeId.toUpperCase()
+        : sha256Hex(params.refugeeId).toUpperCase();
+    const stored = await saveCredential({
+        subject: subjectWallet.address,
+        issuer: params.issuer ?? "ngo-demo",
+        credential: params.credential,
+    });
+    const domainValue = JSON.stringify({
+        cred: stored.uri,
+        hash: stored.hash,
+        rid: refugeeIdHash,
+    });
+    const tx = {
+        TransactionType: "AccountSet",
+        Account: subjectWallet.address,
+        Domain: toDomainHex(domainValue),
+    };
+    const result = await submitTx(tx, subjectWallet);
+    await registerRecovery({
+        refugeeIdHash,
+        subject: subjectWallet.address,
+        createdAt: new Date().toISOString(),
+        domainValue,
+        credential: stored,
+    });
+    return {
+        result,
+        subject: subjectWallet.address,
+        refugeeIdHash,
+        domainValue,
+        credential: stored,
+    };
+}
