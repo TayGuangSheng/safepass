@@ -10,5 +10,11 @@
     "files": [
       "static/chunks/node_modules_qrcode_react_lib_esm_index_js.js"
     ]
+  },
+  "pages\\registration.tsx -> qrcode.react": {
+    "id": "pages\\registration.tsx -> qrcode.react",
+    "files": [
+      "static/chunks/node_modules_qrcode_react_lib_esm_index_js.js"
+    ]
   }
 }

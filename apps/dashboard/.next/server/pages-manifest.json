@@ -2,7 +2,9 @@
   "/_app": "pages/_app.js",
   "/_error": "pages/_error.js",
   "/_document": "pages/_document.js",
-  "/community": "pages/community.js",
   "/": "pages/index.js",
+  "/recovery": "pages/recovery.js",
+  "/community": "pages/community.js",
+  "/registration": "pages/registration.js",
   "/aid-partner": "pages/aid-partner.js"
 }

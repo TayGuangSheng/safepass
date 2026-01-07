@@ -321,10 +321,12 @@ export default function RegistrationDesk() {
           margin: 0;
         }
 
-        .icon {
+        :global(.panel-head .icon) {
           width: 12px;
           height: 12px;
           color: #b45309;
+          display: block;
+          flex: 0 0 auto;
         }
 
         label {
