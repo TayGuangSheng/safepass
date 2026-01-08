@@ -18,6 +18,7 @@ export async function createEscrow(params: {
   destination: string;
   amountXrp: string;
   finishAfterSeconds: number;
+  memo?: Record<string, unknown>;
 }) {
   const wallet = Wallet.fromSeed(params.seed);
   const client = await getClient();
@@ -36,6 +37,18 @@ export async function createEscrow(params: {
     Amount: xrpToDrops(params.amountXrp),
     FinishAfter: finishAfter,
   };
+
+  if (params.memo) {
+    tx.Memos = [
+      {
+        Memo: {
+          MemoData: Buffer.from(JSON.stringify(params.memo), "utf8")
+            .toString("hex")
+            .toUpperCase(),
+        },
+      },
+    ];
+  }
 
   const prepared = await client.autofill(tx);
   const signed = wallet.sign(prepared);

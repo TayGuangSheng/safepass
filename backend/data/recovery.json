@@ -1,0 +1,26 @@
+{
+  "CD76FE4B24AA7ACBE999B9D9507C51F12A5A780CCBB9D557430F49157AE3C591": {
+    "refugeeIdHash": "CD76FE4B24AA7ACBE999B9D9507C51F12A5A780CCBB9D557430F49157AE3C591",
+    "subject": "rhHzxPF4eNjHqhMm15Kn67pmrFByHpozJr",
+    "createdAt": "2026-01-08T15:52:12.089Z",
+    "domainValue": "{\"cred\":\"local:credentials/7d76abf0-9126-4dc6-93d7-26639babfe8e\",\"hash\":\"4c98a83ba6f9269f576a8927e7e6f3e3f36b87fe13c05759e81cbc1dc9984cad\",\"rid\":\"CD76FE4B24AA7ACBE999B9D9507C51F12A5A780CCBB9D557430F49157AE3C591\"}",
+    "credential": {
+      "id": "7d76abf0-9126-4dc6-93d7-26639babfe8e",
+      "uri": "local:credentials/7d76abf0-9126-4dc6-93d7-26639babfe8e",
+      "hash": "4c98a83ba6f9269f576a8927e7e6f3e3f36b87fe13c05759e81cbc1dc9984cad"
+    }
+  },
+  "5F22BB3ACFCE0D021BC3F05956CE80EA9AA58733D777513C1F8341B6C7FD0246": {
+    "refugeeIdHash": "5F22BB3ACFCE0D021BC3F05956CE80EA9AA58733D777513C1F8341B6C7FD0246",
+    "subject": "r3dyeuqU236nqgLJhurtkwQyJnjYET6q39",
+    "createdAt": "2026-01-08T16:10:58.991Z",
+    "domainValue": "{\"cred\":\"local:credentials/98176b6e-213b-46bf-b789-4694171189e9\",\"hash\":\"084b045077ce1b0441094179dcd71fcf7562a980efcac12f47499d7ded053fe3\",\"rid\":\"5F22BB3ACFCE0D021BC3F05956CE80EA9AA58733D777513C1F8341B6C7FD0246\"}",
+    "credential": {
+      "id": "98176b6e-213b-46bf-b789-4694171189e9",
+      "uri": "local:credentials/98176b6e-213b-46bf-b789-4694171189e9",
+      "hash": "084b045077ce1b0441094179dcd71fcf7562a980efcac12f47499d7ded053fe3"
+    },
+    "lastRecoveredAt": "2026-01-08T16:45:40.371Z",
+    "recoveredTo": "r3dyeuqU236nqgLJhurtkwQyJnjYET6q39"
+  }
+}

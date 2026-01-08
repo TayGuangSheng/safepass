@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 
 type IconProps = { className?: string };
 
@@ -20,23 +20,14 @@ const IconCommunity = ({ className }: IconProps) => (
   </svg>
 );
 
-const IconRegister = ({ className }: IconProps) => (
+const IconKiosk = ({ className }: IconProps) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
     <path
-      d="M8 3h8a2 2 0 012 2v14a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zm2 5h4M10 12h4M10 16h2"
+      d="M6 4h12a2 2 0 012 2v9a2 2 0 01-2 2h-4l1.5 3H8.5l1.5-3H6a2 2 0 01-2-2V6a2 2 0 012-2zm1 3h10M7 10h6"
       stroke="currentColor"
       strokeWidth="1.6"
       fill="none"
       strokeLinecap="round"
-    />
-  </svg>
-);
-
-const IconRecover = ({ className }: IconProps) => (
-  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <path
-      d="M5 12a7 7 0 111.2 3.9L4 18v-4h4l-1.6 1.6A5 5 0 1012 7a5 5 0 00-5 5z"
-      fill="currentColor"
     />
   </svg>
 );
@@ -47,39 +38,19 @@ export default function Home() {
       <header className="hero">
         <div>
           <p className="kicker">SafePass+</p>
-          <h1>Set up identity and aid in minutes, even under pressure.</h1>
+          <h1>Choose your portal.</h1>
+          <p className="tagline">Unlosable Identity. Unstealable Aid. Unbreakable Hope.</p>
           <p className="subline">
-            Choose a portal below. Each one maps to a real-world role in the aid flow.
+            SafePass+ runs three access modes: aid partners, community members, and
+            on-site registration desks.
           </p>
         </div>
-        <div className="steps">
-          <div className="step">
-            <span className="step-num">1</span>
-            <div>
-              <p className="step-title">Register</p>
-              <p className="step-desc">Create a wallet + identity pointer.</p>
-            </div>
-          </div>
-          <div className="step">
-            <span className="step-num">2</span>
-            <div>
-              <p className="step-title">Disburse</p>
-              <p className="step-desc">Issue RLUSD + schedule escrow.</p>
-            </div>
-          </div>
-          <div className="step">
-            <span className="step-num">3</span>
-            <div>
-              <p className="step-title">Spend</p>
-              <p className="step-desc">Pay online or offline by QR.</p>
-            </div>
-          </div>
-          <div className="step">
-            <span className="step-num">4</span>
-            <div>
-              <p className="step-title">Recover</p>
-              <p className="step-desc">Restore access if device is lost.</p>
-            </div>
+        <div className="summary">
+          <div>
+            <p className="summary-title">Sessions</p>
+            <p className="summary-line">Aid Partner: 2-hour secure session</p>
+            <p className="summary-line">Community: 24-hour mobile session</p>
+            <p className="summary-line">Kiosk Desk: 15-minute auto logout</p>
           </div>
         </div>
       </header>
@@ -91,9 +62,9 @@ export default function Home() {
           </div>
           <div className="card-body">
             <h2>Aid Partner Portal</h2>
-            <p>Set up identities, issue RLUSD, and schedule escrow releases.</p>
-            <Link className="primary" href="/aid-partner">
-              Open Aid Partner
+            <p>Admin dashboard for issuing aid, identities, and oversight.</p>
+            <Link className="cta" href="/aid-partner">
+              Open Aid Partner ->
             </Link>
           </div>
         </section>
@@ -104,35 +75,22 @@ export default function Home() {
           </div>
           <div className="card-body">
             <h2>Community Portal</h2>
-            <p>Check balances, pay at aid centers, and claim scheduled aid.</p>
-            <Link className="secondary" href="/community">
-              Open Community
+            <p>Mobile-first wallet for spending, family, and crisis tools.</p>
+            <Link className="cta" href="/community/home">
+              Open Community ->
             </Link>
           </div>
         </section>
 
         <section className="card">
           <div className="card-icon">
-            <IconRegister className="icon" />
+            <IconKiosk className="icon" />
           </div>
           <div className="card-body">
-            <h2>Registration Desk</h2>
-            <p>Create a new account, attach identity, and issue recovery ID.</p>
-            <Link className="secondary" href="/registration">
-              Open Registration
-            </Link>
-          </div>
-        </section>
-
-        <section className="card">
-          <div className="card-icon">
-            <IconRecover className="icon" />
-          </div>
-          <div className="card-body">
-            <h2>Recovery Desk</h2>
-            <p>Restore a person's access using recovery ID + biometric check.</p>
-            <Link className="secondary" href="/recovery">
-              Open Recovery
+            <h2>Registration & Recovery Desk</h2>
+            <p>Tablet-friendly intake and recovery flow at aid centers.</p>
+            <Link className="cta" href="/kiosk">
+              Open Kiosk Desk ->
             </Link>
           </div>
         </section>
@@ -170,10 +128,10 @@ export default function Home() {
         }
 
         .hero {
-          display: grid;
-          grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-end;
           gap: 24px;
-          align-items: center;
           margin-bottom: 36px;
         }
 
@@ -191,47 +149,37 @@ export default function Home() {
         }
 
         .subline {
-          max-width: 560px;
+          max-width: 520px;
           color: var(--muted);
           margin: 0;
         }
 
-        .steps {
-          display: grid;
-          gap: 12px;
-          background: #fff7ed;
-          padding: 18px;
-          border-radius: 18px;
-          border: 1px solid #fed7aa;
-        }
-
-        .step {
-          display: flex;
-          gap: 12px;
-          align-items: center;
-        }
-
-        .step-num {
-          width: 28px;
-          height: 28px;
-          border-radius: 50%;
-          background: var(--accent);
-          color: var(--ink);
-          font-weight: 700;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-        }
-
-        .step-title {
-          margin: 0;
+        .tagline {
+          margin: 0 0 10px;
           font-weight: 600;
+          color: var(--accent-dark);
         }
 
-        .step-desc {
-          margin: 2px 0 0;
-          color: var(--muted);
+        .summary {
+          background: #fff7ed;
+          border: 1px solid #fed7aa;
+          padding: 18px 20px;
+          border-radius: 18px;
+          min-width: 260px;
+        }
+
+        .summary-title {
+          text-transform: uppercase;
+          letter-spacing: 0.2em;
+          font-size: 12px;
+          margin: 0 0 8px;
+          color: var(--accent-dark);
+        }
+
+        .summary-line {
+          margin: 0 0 6px;
           font-size: 14px;
+          color: var(--muted);
         }
 
         .grid {
@@ -260,8 +208,8 @@ export default function Home() {
         }
 
         :global(.card-icon .icon) {
-          width: 44px;
-          height: 44px;
+          width: 40px;
+          height: 40px;
           color: var(--accent-dark);
           display: block;
         }
@@ -276,8 +224,7 @@ export default function Home() {
           margin: 0;
         }
 
-        .primary,
-        .secondary {
+        .cta {
           text-decoration: none;
           display: inline-flex;
           align-items: center;
@@ -285,22 +232,22 @@ export default function Home() {
           padding: 12px 18px;
           border-radius: 999px;
           font-weight: 600;
+          background: #fef3c7;
+          color: #7c2d12;
+          border: 1px solid #fdba74;
+          box-shadow: 0 10px 20px rgba(124, 45, 18, 0.12);
+          transition: transform 0.15s ease, box-shadow 0.15s ease;
         }
 
-        .primary {
-          background: var(--accent);
-          color: var(--ink);
-        }
-
-        .secondary {
-          background: transparent;
-          border: 1px solid var(--sea);
-          color: var(--sea);
+        .cta:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 14px 24px rgba(124, 45, 18, 0.16);
         }
 
         @media (max-width: 900px) {
           .hero {
-            grid-template-columns: 1fr;
+            flex-direction: column;
+            align-items: flex-start;
           }
         }
 
@@ -315,7 +262,7 @@ export default function Home() {
 
           .card {
             padding: 14px 16px;
-            gap: 6px;
+            gap: 10px;
           }
 
           .card p {
@@ -328,8 +275,7 @@ export default function Home() {
             font-size: 16px;
           }
 
-          .primary,
-          .secondary {
+          .cta {
             padding: 8px 12px;
           }
 

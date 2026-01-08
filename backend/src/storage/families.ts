@@ -21,6 +21,10 @@ export type Family = {
   name: string;
   createdAt: string;
   members: FamilyMember[];
+  spendingRules?: {
+    dailyLimitXrp?: number;
+    memo?: string;
+  };
 };
 
 async function readStore() {
@@ -41,7 +45,11 @@ function makeCode(id: string) {
   return `FAM-${id.slice(0, 6).toUpperCase()}`;
 }
 
-export async function createFamily(params: { name: string; members?: FamilyMemberInput[] }) {
+export async function createFamily(params: {
+  name: string;
+  members?: FamilyMemberInput[];
+  spendingRules?: { dailyLimitXrp?: number; memo?: string };
+}) {
   const id = randomUUID();
   const createdAt = new Date().toISOString();
   const members =
@@ -55,6 +63,7 @@ export async function createFamily(params: { name: string; members?: FamilyMembe
     name: params.name,
     createdAt,
     members,
+    spendingRules: params.spendingRules,
   };
 
   const data = await readStore();

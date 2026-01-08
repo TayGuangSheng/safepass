@@ -1,0 +1,13 @@
+{
+  "name": "safepass",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "concurrently -n backend,web -c green,cyan \"npm --prefix backend run dev\" \"npm --prefix apps/dashboard run dev\"",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:web": "npm --prefix apps/dashboard run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

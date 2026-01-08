@@ -3,18 +3,44 @@ import cors from "cors";
 import { z } from "zod";
 import type { Payment } from "xrpl";
 import { Wallet, dropsToXrp, rippleTimeToUnixTime, xrpToDrops } from "xrpl";
+import { promises as fs } from "fs";
+import path from "path";
 import { createAndFundWallet } from "./xrpl/wallet";
 import { createTrustline, issueToken, sendIssuedToken } from "./xrpl/tokens";
 import { issueIdentity } from "./xrpl/identity";
 import { createEscrow, finishEscrow } from "./xrpl/escrow";
 import { getClient, getNetworkUrl, submitTx, disconnectClient } from "./xrpl/client";
 import { displayCurrency } from "./xrpl/currency";
+import { mergeAccountDomain } from "./xrpl/domain";
+import { mintNft, createNftSellOffer } from "./xrpl/nft";
+import { createIssuedTokenOffer } from "./xrpl/marketplace";
+import { setFamilySignerList } from "./xrpl/multisig";
 import {
   addFamilyMember,
   createFamily,
   getFamiliesForAddress,
   getFamilyByIdOrCode,
 } from "./storage/families";
+import {
+  createBankLink,
+  getBankLinkByOwner,
+  getBankLinkById,
+  markBankConverted,
+  markBankRedeemed,
+} from "./storage/bank";
+import {
+  createPropertyAsset,
+  updatePropertyAsset,
+  listPropertyAssets,
+  createSkillToken,
+  updateSkillToken,
+  listSkillTokens,
+  createListing,
+  updateListing,
+  listListings,
+} from "./storage/assets";
+import { createSos, listSos, createVoucher, redeemVoucher } from "./storage/crisis";
+import { saveLocationEscrow, getLocationEscrow } from "./storage/locationEscrows";
 import {
   createRecoveryChallenge,
   consumeRecoveryChallenge,
@@ -26,6 +52,22 @@ import {
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
+
+const BOOT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const DATA_DIR = path.resolve(process.cwd(), "data");
+
+async function resetDataStore() {
+  try {
+    const entries = await fs.readdir(DATA_DIR);
+    const targets = entries.filter((entry) => entry.endsWith(".json"));
+    await Promise.all(targets.map((entry) => fs.unlink(path.join(DATA_DIR, entry))));
+  } catch (error) {
+    const err = error as NodeJS.ErrnoException;
+    if (err.code !== "ENOENT") {
+      console.warn("Reset skipped:", err.message);
+    }
+  }
+}
 
 const extractHash = (result: unknown) =>
   (result as { result?: { hash?: string } })?.result?.hash ?? null;
@@ -40,6 +82,10 @@ const asyncHandler =
 
 app.get("/health", asyncHandler(async (_req, res) => {
   res.json({ status: "ok", xrpl: getNetworkUrl() });
+}));
+
+app.get("/meta/boot", asyncHandler(async (_req, res) => {
+  res.json({ bootId: BOOT_ID, resetOnStart: process.env.RESET_ON_START !== "false" });
 }));
 
 app.post("/wallets", asyncHandler(async (_req, res) => {
@@ -168,6 +214,12 @@ app.post("/families/create", asyncHandler(async (req, res) => {
           label: z.string().optional(),
         })
       )
+      .optional(),
+    spendingRules: z
+      .object({
+        dailyLimitXrp: z.number().nonnegative().optional(),
+        memo: z.string().optional(),
+      })
       .optional(),
   });
 
@@ -341,6 +393,470 @@ app.post("/offline/payments", asyncHandler(async (req, res) => {
   }
 
   res.json({ results });
+}));
+
+app.post("/bank/link", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    seed: z.string().min(1),
+    bankName: z.string().min(1),
+    accountId: z.string().min(1),
+    balanceUsd: z.number().positive(),
+  });
+
+  const payload = schema.parse(req.body);
+  const owner = Wallet.fromSeed(payload.seed).address;
+  const link = await createBankLink({
+    owner,
+    bankName: payload.bankName,
+    accountId: payload.accountId,
+    balanceUsd: payload.balanceUsd,
+  });
+
+  const domain = await mergeAccountDomain({
+    seed: payload.seed,
+    patch: {
+      bank: {
+        id: link.id,
+        hash: link.hash,
+      },
+    },
+  });
+
+  res.json({
+    link,
+    domain: domain.domainValue,
+    hash: extractHash(domain.result),
+  });
+}));
+
+app.post("/bank/trigger", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    seed: z.string().min(1),
+    linkId: z.string().optional(),
+    conversionRateUsdPerXrp: z.number().positive().default(1),
+    biometricCode: z.string().optional(),
+  });
+
+  const payload = schema.parse(req.body);
+  const owner = Wallet.fromSeed(payload.seed).address;
+  const link = payload.linkId
+    ? await getBankLinkById(payload.linkId)
+    : await getBankLinkByOwner(owner);
+
+  if (!link) {
+    res.status(404).json({ error: "Bank link not found" });
+    return;
+  }
+  if (link.owner !== owner) {
+    res.status(403).json({ error: "Bank link does not belong to this wallet" });
+    return;
+  }
+
+  if (link.balanceUsd >= 10000) {
+    const code = payload.biometricCode?.trim().toUpperCase();
+    if (code !== "SAFE") {
+      res.status(403).json({ error: "Biometric check required for high-value conversion" });
+      return;
+    }
+  }
+
+  const requestedXrp = link.balanceUsd / payload.conversionRateUsdPerXrp;
+  const exchangeWallet = await createAndFundWallet();
+  const exchangeBalance = Number(exchangeWallet.balance || 0);
+  const sendableXrp = Math.max(exchangeBalance - 20, 1);
+  const finalXrp = Math.min(requestedXrp, sendableXrp);
+  const xrpAmount = Number.isFinite(finalXrp) ? finalXrp.toFixed(6) : "0";
+  if (Number(xrpAmount) <= 0) {
+    res.status(400).json({ error: "Exchange liquidity too low for conversion" });
+    return;
+  }
+
+  const payment: Payment = {
+    TransactionType: "Payment",
+    Account: exchangeWallet.address,
+    Destination: owner,
+    Amount: xrpToDrops(xrpAmount),
+  };
+  const conversion = await submitTx(payment, Wallet.fromSeed(exchangeWallet.seed));
+
+  const proof = await mintNft({
+    seed: payload.seed,
+    uri: `ipfs://mock/bank-proof/${link.id}`,
+    transferable: true,
+    memo: {
+      bankName: link.bankName,
+      balanceUsd: link.balanceUsd,
+      verifiedAt: link.verifiedAt,
+    },
+  });
+
+  const updated = await markBankConverted(link.id, {
+    convertedXrp: xrpAmount,
+    conversionTx: extractHash(conversion),
+    proofNftId: proof.nftId,
+    proofTx: extractHash(proof.result),
+  });
+
+  const domain = await mergeAccountDomain({
+    seed: payload.seed,
+    patch: {
+      bank: {
+        id: updated.id,
+        hash: updated.hash,
+        convertedXrp: updated.convertedXrp,
+        proofNftId: updated.proofNftId,
+        status: updated.status,
+      },
+    },
+  });
+
+  res.json({
+    conversion: {
+      xrpAmount,
+      requestedXrp: Number(requestedXrp.toFixed(6)),
+      hash: extractHash(conversion),
+    },
+    proof: {
+      nftId: proof.nftId,
+      hash: extractHash(proof.result),
+    },
+    link: updated,
+    domain: domain.domainValue,
+  });
+}));
+
+app.post("/bank/redeem", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    seed: z.string().min(1),
+    linkId: z.string().optional(),
+  });
+
+  const payload = schema.parse(req.body);
+  const owner = Wallet.fromSeed(payload.seed).address;
+  const link = payload.linkId
+    ? await getBankLinkById(payload.linkId)
+    : await getBankLinkByOwner(owner);
+
+  if (!link) {
+    res.status(404).json({ error: "Bank link not found" });
+    return;
+  }
+  if (link.owner !== owner) {
+    res.status(403).json({ error: "Bank link does not belong to this wallet" });
+    return;
+  }
+
+  const updated = await markBankRedeemed(link.id, { redeemTx: null });
+  res.json({ link: updated });
+}));
+
+app.post("/assets/property/mint", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    seed: z.string().min(1),
+    label: z.string().min(1),
+    preValueUsd: z.number().positive(),
+    coordinates: z.string().optional(),
+  });
+
+  const payload = schema.parse(req.body);
+  const owner = Wallet.fromSeed(payload.seed).address;
+  const asset = await createPropertyAsset({
+    owner,
+    label: payload.label,
+    preValueUsd: payload.preValueUsd,
+    coordinates: payload.coordinates,
+  });
+
+  const minted = await mintNft({
+    seed: payload.seed,
+    uri: asset.uri,
+    transferable: true,
+    memo: {
+      type: "property",
+      label: asset.label,
+      preValueUsd: asset.preValueUsd,
+      coordinates: asset.coordinates,
+    },
+  });
+
+  const updated = await updatePropertyAsset(asset.id, {
+    nftId: minted.nftId,
+    txHash: extractHash(minted.result),
+    status: "minted",
+  });
+
+  res.json({ asset: updated, mint: minted });
+}));
+
+app.get("/assets/property", asyncHandler(async (req, res) => {
+  const owner = req.query.owner ? String(req.query.owner) : undefined;
+  const assets = await listPropertyAssets(owner);
+  res.json({ assets });
+}));
+
+app.post("/assets/skills/mint", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    issuerSeed: z.string().min(1),
+    ownerSeed: z.string().min(1),
+    currency: z.string().min(1).default("HOUR"),
+    hours: z.number().positive(),
+    hourlyRate: z.number().positive(),
+  });
+
+  const payload = schema.parse(req.body);
+  const issuerWallet = Wallet.fromSeed(payload.issuerSeed);
+  const ownerWallet = Wallet.fromSeed(payload.ownerSeed);
+
+  await createTrustline({
+    seed: ownerWallet.seed,
+    issuer: issuerWallet.address,
+    currency: payload.currency,
+    limit: String(payload.hours * 10),
+  });
+
+  const issue = await issueToken({
+    issuerSeed: payload.issuerSeed,
+    destination: ownerWallet.address,
+    currency: payload.currency,
+    amount: payload.hours.toFixed(2),
+  });
+
+  const token = await createSkillToken({
+    owner: ownerWallet.address,
+    issuer: issuerWallet.address,
+    currency: payload.currency,
+    hours: payload.hours,
+    hourlyRate: payload.hourlyRate,
+  });
+
+  const updated = await updateSkillToken(token.id, { txHash: extractHash(issue.result) });
+  res.json({ token: updated, issue });
+}));
+
+app.get("/assets/skills", asyncHandler(async (req, res) => {
+  const owner = req.query.owner ? String(req.query.owner) : undefined;
+  const tokens = await listSkillTokens(owner);
+  res.json({ tokens });
+}));
+
+app.post("/marketplace/list", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    assetType: z.enum(["property", "skill"]),
+    tokenId: z.string().min(1),
+    sellerSeed: z.string().min(1),
+    priceXrp: z.string().min(1),
+    amount: z.string().optional(),
+    currency: z.string().optional(),
+    issuer: z.string().optional(),
+  });
+
+  const payload = schema.parse(req.body);
+  const seller = Wallet.fromSeed(payload.sellerSeed);
+
+  let txHash: string | null = null;
+  if (payload.assetType === "property") {
+    const offer = await createNftSellOffer({
+      seed: payload.sellerSeed,
+      nftId: payload.tokenId,
+      priceXrp: payload.priceXrp,
+    });
+    txHash = extractHash(offer.result);
+  } else {
+    if (!payload.currency || !payload.issuer || !payload.amount) {
+      res.status(400).json({ error: "currency, issuer, and amount required for skill listing" });
+      return;
+    }
+    const offer = await createIssuedTokenOffer({
+      seed: payload.sellerSeed,
+      currency: payload.currency,
+      issuer: payload.issuer,
+      amount: payload.amount,
+      priceXrp: payload.priceXrp,
+    });
+    txHash = extractHash(offer.result);
+  }
+
+  const listing = await createListing({
+    assetType: payload.assetType,
+    tokenId: payload.tokenId,
+    seller: seller.address,
+    priceXrp: payload.priceXrp,
+  });
+
+  const updated = await updateListing(listing.id, { saleTx: txHash });
+  res.json({ listing: updated });
+}));
+
+app.get("/marketplace/listings", asyncHandler(async (_req, res) => {
+  const listings = await listListings();
+  res.json({ listings });
+}));
+
+app.post("/families/multisig/setup", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    childSeed: z.string().min(1),
+    guardianAddress: z.string().min(1),
+    quorum: z.number().int().min(2).default(2),
+  });
+
+  const payload = schema.parse(req.body);
+  const result = await setFamilySignerList({
+    childSeed: payload.childSeed,
+    guardianAddress: payload.guardianAddress,
+    quorum: payload.quorum,
+  });
+  res.json(result);
+}));
+
+app.post("/families/location-escrow/create", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    seed: z.string().min(1),
+    destination: z.string().min(1),
+    amountXrp: z.string().min(1),
+    finishAfterSeconds: z.number().int().min(60),
+    locationCondition: z.string().min(1),
+  });
+
+  const payload = schema.parse(req.body);
+  const escrow = await createEscrow({
+    ...payload,
+    memo: {
+      locationCondition: payload.locationCondition,
+      type: "family-location-escrow",
+    },
+  });
+  const record = await saveLocationEscrow({
+    owner: Wallet.fromSeed(payload.seed).address,
+    destination: payload.destination,
+    amountXrp: payload.amountXrp,
+    finishAfter: escrow.finishAfter,
+    offerSequence: escrow.offerSequence,
+    locationCondition: payload.locationCondition,
+    txHash: extractHash(escrow.result),
+  });
+  res.json({ escrow: record, txHash: extractHash(escrow.result) });
+}));
+
+app.post("/families/location-escrow/finish", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    seed: z.string().min(1),
+    escrowId: z.string().min(1),
+    locationMatch: z.boolean(),
+  });
+
+  const payload = schema.parse(req.body);
+  if (!payload.locationMatch) {
+    res.status(403).json({ error: "Location condition not met yet" });
+    return;
+  }
+  const record = await getLocationEscrow(payload.escrowId);
+  if (!record || record.offerSequence === null) {
+    res.status(404).json({ error: "Escrow record not found" });
+    return;
+  }
+  const result = await finishEscrow({
+    seed: payload.seed,
+    owner: record.owner,
+    offerSequence: record.offerSequence,
+  });
+  res.json({ result, escrow: record });
+}));
+
+app.post("/remittance/send", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    seed: z.string().min(1),
+    destination: z.string().min(1),
+    amountXrp: z.string().min(1),
+    memo: z.string().optional(),
+  });
+
+  const payload = schema.parse(req.body);
+  const wallet = Wallet.fromSeed(payload.seed);
+  const tx: Payment = {
+    TransactionType: "Payment",
+    Account: wallet.address,
+    Destination: payload.destination,
+    Amount: xrpToDrops(payload.amountXrp),
+    Memos: payload.memo
+      ? [
+          {
+            Memo: {
+              MemoData: Buffer.from(payload.memo, "utf8").toString("hex").toUpperCase(),
+            },
+          },
+        ]
+      : undefined,
+  };
+  const result = await submitTx(tx, wallet);
+  res.json({ result, account: wallet.address });
+}));
+
+app.post("/wealth/calculate", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    totalAssetsUsd: z.number().nonnegative(),
+    conversionRateUsdPerXrp: z.number().positive(),
+    inflationRateMonthly: z.number().nonnegative().default(0.3),
+    months: z.number().int().min(1).max(24).default(12),
+    allocation: z
+      .record(z.number().nonnegative())
+      .optional()
+      .default({ housing: 0.4, business: 0.3, education: 0.3 }),
+  });
+
+  const payload = schema.parse(req.body);
+  const preservedXrp = payload.totalAssetsUsd / payload.conversionRateUsdPerXrp;
+  const timeline = Array.from({ length: payload.months }).map((_, index) => {
+    const localValue = payload.totalAssetsUsd * Math.pow(1 + payload.inflationRateMonthly, index);
+    const xrpValue = preservedXrp * payload.conversionRateUsdPerXrp;
+    return {
+      month: index + 1,
+      localCurrency: Number(localValue.toFixed(2)),
+      xrpPreserved: Number(xrpValue.toFixed(2)),
+    };
+  });
+
+  const allocation = Object.entries(payload.allocation).map(([category, share]) => ({
+    category,
+    amountUsd: Number((payload.totalAssetsUsd * share).toFixed(2)),
+  }));
+
+  res.json({
+    preservedXrp: Number(preservedXrp.toFixed(6)),
+    preservedUsd: payload.totalAssetsUsd,
+    timeline,
+    allocation,
+  });
+}));
+
+app.post("/crisis/sos", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    from: z.string().min(1),
+    message: z.string().min(1),
+  });
+  const payload = schema.parse(req.body);
+  const signal = await createSos(payload);
+  res.json({ signal });
+}));
+
+app.get("/crisis/sos", asyncHandler(async (_req, res) => {
+  const signals = await listSos();
+  res.json({ signals });
+}));
+
+app.post("/crisis/vouchers", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    owner: z.string().min(1),
+    amount: z.string().min(1),
+    currency: z.string().min(1).default("XRP"),
+  });
+  const payload = schema.parse(req.body);
+  const voucher = await createVoucher(payload);
+  res.json({ voucher });
+}));
+
+app.post("/crisis/vouchers/:id/redeem", asyncHandler(async (req, res) => {
+  const voucher = await redeemVoucher(req.params.id);
+  res.json({ voucher });
 }));
 
 app.post("/onboarding/register", asyncHandler(async (req, res) => {
@@ -597,6 +1113,9 @@ app.post("/escrow/finish", asyncHandler(async (req, res) => {
 const port = process.env.PORT ? Number(process.env.PORT) : 4000;
 
 async function main() {
+  if (process.env.RESET_ON_START !== "false") {
+    await resetDataStore();
+  }
   await getClient();
 
   const server = app.listen(port, () => {

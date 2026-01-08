@@ -18,11 +18,11 @@ function toDomainHex(value: string) {
     throw new Error("Domain value must be ASCII");
   }
 
-  const hex = Buffer.from(value, "ascii").toString("hex");
-  if (hex.length > 512) {
+  if (Buffer.byteLength(value, "ascii") > 256) {
     throw new Error("Domain value too long for AccountSet");
   }
 
+  const hex = Buffer.from(value, "ascii").toString("hex");
   return hex;
 }
 

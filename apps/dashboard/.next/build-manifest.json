@@ -32,20 +32,15 @@
       "static/chunks/main.js",
       "static/chunks/pages/aid-partner.js"
     ],
-    "/community": [
+    "/community/[tab]": [
       "static/chunks/webpack.js",
       "static/chunks/main.js",
-      "static/chunks/pages/community.js"
+      "static/chunks/pages/community/[tab].js"
     ],
-    "/recovery": [
+    "/kiosk": [
       "static/chunks/webpack.js",
       "static/chunks/main.js",
-      "static/chunks/pages/recovery.js"
-    ],
-    "/registration": [
-      "static/chunks/webpack.js",
-      "static/chunks/main.js",
-      "static/chunks/pages/registration.js"
+      "static/chunks/pages/kiosk.js"
     ]
   },
   "ampFirstPages": []
